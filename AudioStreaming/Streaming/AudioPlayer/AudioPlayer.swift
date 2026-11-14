@@ -103,17 +103,20 @@ open class AudioPlayer {
     ///
     /// Use this property to enable/disable seek controls in your UI
     public var isSeekable: Bool {
-        guard playerContext.internalState != .pendingNext else { return true }
+        guard playerContext.internalState != .pendingNext else { return false }
         
         playerContext.entriesLock.lock()
         let playingEntry = playerContext.audioPlayingEntry
         playerContext.entriesLock.unlock()
-        guard let entry = playingEntry else { return true }
+        guard let entry = playingEntry else { return false }
         
-        // Check if format supports seeking (Ogg Vorbis doesn't)
-        if entry.audioFileHint == kAudioFileOggType {
-            return false
-        }
+        entry.lock.lock()
+        let opus = entry.audioStreamState.isOpus
+        let formatReady = entry.audioStreamState.processedDataFormat
+        entry.lock.unlock()
+        if opus { return formatReady && (entry.localFileURL != nil || entry.length > 0) }
+        // Existing Vorbis streaming does not support seeking.
+        if entry.audioFileHint == kAudioFileOggType { return false }
         
         // Check if stream has a valid duration (live streams don't)
         let entryDuration = entry.duration()
@@ -461,12 +464,15 @@ open class AudioPlayer {
             }
             startPlayer(resetBuffers: false)
         }
+        // A seek requested while paused must run even when the source is fully
+        // buffered and will never deliver another data callback (upstream #152).
+        sourceQueue.async { [weak self] in self?.processSource() }
     }
 
     /// Seeks the audio to the specified time.
     /// - Parameter time: A `Double` value specifying the time of the requested seek in seconds
     public func seek(to time: Double) {
-        guard let playingEntry = playerContext.audioPlayingEntry else {
+        guard time.isFinite, time >= 0, let playingEntry = playerContext.audioPlayingEntry else {
             return
         }
         playingEntry.seekRequest.lock.lock()
@@ -1089,6 +1095,11 @@ extension AudioPlayer: AudioStreamSourceDelegate {
         let flushStatus = fileStreamProcessor.flushRemainingPackets()
         if flushStatus != noErr {
             Logger.debug("Failed to flush remaining packets at EOF: \(flushStatus)", category: .generic)
+            if readingEntry.audioStreamState.isOpus {
+                readingEntry.close()
+                raiseUnexpected(error: .streamParseBytesFailure(AudioFileStreamError(status: flushStatus)))
+                return
+            }
         }
 
         readingEntry.lock.lock()

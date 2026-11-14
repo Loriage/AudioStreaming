@@ -27,6 +27,9 @@ struct OggVorbisStreamInfo {
 
 
 final class AudioStreamState {
+    var isOpus = false
+    /// Exact decoded duration, or nil while a forward-only stream is incomplete.
+    var opusDuration: Double?
     var processedDataFormat: Bool = false
     var dataOffset: UInt64 = 0
     var dataByteCount: UInt64?

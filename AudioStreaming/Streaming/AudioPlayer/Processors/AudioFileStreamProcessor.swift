@@ -51,11 +51,15 @@ final class AudioFileStreamProcessor {
     var currentFileFormat: String = ""
     let fileFormatsForDelayedConverterCreation: Set = ["fa4m", "f4pm"]
     
-    // Track if we're processing Ogg Vorbis
-    private var isProcessingOggVorbis: Bool = false
+    private var isProcessingOgg = false
+    private var oggCodec: OggCodecProbe.Result?
+    private var oggHeader = Data()
+    private var opusProcessor: OpusStreamProcessor?
+    private var awaitingContainer = true
+    private var initialBytes = Data()
 
     var isFileStreamOpen: Bool {
-        audioFileStream != nil || isProcessingOggVorbis
+        audioFileStream != nil || isProcessingOgg
     }
 
     init(playerContext: AudioPlayerContext,
@@ -79,12 +83,16 @@ final class AudioFileStreamProcessor {
     /// - Returns: An `OSStatus` value indicating if an error occurred or not.
 
     func openFileStream(with fileHint: AudioFileTypeID) -> OSStatus {
-        // Check if this is an Ogg Vorbis file
+        awaitingContainer = true
+        initialBytes = Data()
+        // Ogg's MIME type identifies a container, not its codec.
         if fileHint == kAudioFileOggType {
-            isProcessingOggVorbis = true
+            isProcessingOgg = true
+            oggCodec = nil
+            oggHeader = Data()
             return noErr
         } else {
-            isProcessingOggVorbis = false
+            isProcessingOgg = false
             let data = UnsafeMutableRawPointer.from(object: self)
             return AudioFileStreamOpen(data, _propertyListenerProc, _propertyPacketsProc, fileHint, &audioFileStream)
         }
@@ -92,8 +100,12 @@ final class AudioFileStreamProcessor {
 
     /// Closes the currently open `AudioFileStream` instance, if opened.
     func closeFileStreamIfNeeded() {
-        if isProcessingOggVorbis {
-            isProcessingOggVorbis = false
+        if isProcessingOgg {
+            isProcessingOgg = false
+            opusProcessor?.cancel()
+            opusProcessor = nil
+            oggCodec = nil
+            oggHeader = Data()
             oggVorbisProcessor.cleanup()
             return
         }
@@ -113,10 +125,54 @@ final class AudioFileStreamProcessor {
     /// - Returns: An `OSStatus` value indicating if an error occurred or not.
     func parseFileStreamBytes(data: Data) -> OSStatus {
         guard !data.isEmpty else { return 0 }
+
+        if awaitingContainer {
+            initialBytes.append(data)
+            guard initialBytes.count >= 4 else { return noErr }
+            awaitingContainer = false
+            if initialBytes.starts(with: Array("OggS".utf8)), !isProcessingOgg {
+                if let stream = audioFileStream { AudioFileStreamClose(stream) }
+                audioFileStream = nil
+                isProcessingOgg = true
+                oggCodec = nil
+                oggHeader = Data()
+            }
+            let bytes = initialBytes
+            initialBytes = Data()
+            return parseFileStreamBytes(data: bytes)
+        }
         
-        // Check if we're processing Ogg Vorbis
-        if isProcessingOggVorbis {
-            return oggVorbisProcessor.parseOggVorbisData(data: data)
+        if isProcessingOgg {
+            if let opusProcessor { return opusProcessor.parse(data) }
+            if case .unsupported? = oggCodec { return kAudioFileStreamError_UnsupportedDataFormat }
+            if case .vorbis? = oggCodec { return oggVorbisProcessor.parseOggVorbisData(data: data) }
+            oggHeader.append(data)
+            let result = OggCodecProbe.inspect(oggHeader)
+            switch result {
+            case .needsData:
+                if oggHeader.count <= 65536 { return noErr }
+                oggCodec = .unsupported
+                oggHeader = Data()
+                return kAudioFileStreamError_InvalidFile
+            case .unsupported:
+                oggCodec = .unsupported
+                oggHeader = Data()
+                return kAudioFileStreamError_UnsupportedDataFormat
+            case .vorbis:
+                oggCodec = result
+                let header = oggHeader
+                oggHeader = Data()
+                return oggVorbisProcessor.parseOggVorbisData(data: header)
+            case .opus:
+                oggCodec = result
+                let processor = OpusStreamProcessor(playerContext: playerContext, rendererContext: rendererContext,
+                                                    outputAudioFormat: outputAudioFormat)
+                processor.processorCallback = { [weak self] effect in self?.fileStreamCallback?(effect) }
+                opusProcessor = processor
+                let header = oggHeader
+                oggHeader = Data()
+                return processor.parse(header)
+            }
         }
         
         guard let stream = audioFileStream else { return 0 }
@@ -137,9 +193,10 @@ final class AudioFileStreamProcessor {
     ///
     /// - Returns: An `OSStatus` value indicating if an error occurred or not.
     func flushRemainingPackets() -> OSStatus {
-        // Ogg Vorbis doesn't need flushing (handled internally)
-        if isProcessingOggVorbis {
-            return noErr
+        if isProcessingOgg {
+            if let opusProcessor { return opusProcessor.finish() }
+            if case .vorbis? = oggCodec { return noErr }
+            return kAudioFileStreamError_InvalidFile
         }
         
         guard let stream = audioFileStream else { return noErr }
@@ -159,9 +216,9 @@ final class AudioFileStreamProcessor {
             return
         }
         
-        // If processing Ogg Vorbis, use the Ogg Vorbis processor
-        if isProcessingOggVorbis {
-            oggVorbisProcessor.processSeek()
+        if isProcessingOgg {
+            if let opusProcessor { opusProcessor.seek() }
+            else { oggVorbisProcessor.processSeek() }
             return
         }
         

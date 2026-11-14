@@ -10,6 +10,38 @@ Under the hood `AudioStreaming` uses `AVAudioEngine` and `CoreAudio` for playbac
 - AIFF, AIFC, FLAC, WAVE, CAF, NeXT, ADTS, MPEG Audio Layer 3, AAC audio formats
 - M4A (optimized and non-optimized) from v1.2.0
 - **Ogg Vorbis** (both local and remote files) ✨
+- **Ogg Opus** (local files and HTTP streams) in the Loriage fork
+
+#### Ogg Opus in this fork
+
+The first Ogg identification packet selects Opus or Vorbis. An `.opus` extension,
+`audio/opus`, or `audio/ogg` is accepted; Ogg bytes also override an incorrect or
+missing file hint. The existing Vorbis decoder remains separate.
+
+Opus uses libopusfile through a small C bridge. A bounded decoder worker waits
+for actual input, while conversion and renderer accounting stay on the player's
+source queue. Network starvation, decoder errors and EOF are distinct. Only
+real decoded frames advance the track. libopusfile handles pre-skip, final
+granule trimming, header gain and channel mapping; its stereo output is 48 kHz,
+then converted to the player's existing output format. Chained mono/stereo
+streams use the same output buffer contract.
+
+Local files have an exact duration and sample-accurate seeking. HTTP streams
+report an unknown duration until the stream is fully decoded; callers may use
+their catalogue metadata in the meantime. Seeking a finite HTTP stream reopens
+the original source with its authentication and decodes/discards up to the exact
+target. This trades extra transfer and latency for correctness without guessing
+byte offsets from a bitrate. Unknown-length/live HTTP streams do not advertise
+seeking. Vorbis seeking remains unchanged.
+
+Regression coverage includes the player pipeline, actual local/HTTP playback,
+chunked transfer, authenticated seeks, pause/resume, queued tracks, recovery
+after a malformed file, byte-fragmented input, small files and large comments.
+Synthetic fixtures can be regenerated with
+`rtk proxy python3 AudioStreamingTests/Codecs/generate-fixtures.py`.
+Run `rtk proxy swift test` and
+`rtk proxy swift test --sanitize=address --filter 'Opus(Decoder|Playback)Tests'`.
+Additional codec notices are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
 
 #### Known limitations
 

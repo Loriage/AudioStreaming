@@ -17,7 +17,8 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/sbooth/ogg-binary-xcframework", exact: "0.1.2"),
-        .package(url: "https://github.com/sbooth/vorbis-binary-xcframework", exact: "0.1.2")
+        .package(url: "https://github.com/sbooth/vorbis-binary-xcframework", exact: "0.1.2"),
+        .package(url: "https://github.com/sbooth/opus-binary-xcframework", exact: "0.3.0")
     ],
     targets: [
         // C target for audio codec bridges
@@ -25,7 +26,8 @@ let package = Package(
             name: "AudioCodecs",
             dependencies: [
                 .product(name: "ogg", package: "ogg-binary-xcframework"),
-                .product(name: "vorbis", package: "vorbis-binary-xcframework")
+                .product(name: "vorbis", package: "vorbis-binary-xcframework"),
+                .product(name: "opus", package: "opus-binary-xcframework")
             ],
             path: "AudioCodecs",
             publicHeadersPath: "include",
@@ -48,7 +50,7 @@ let package = Package(
                 .product(name: "vorbis", package: "vorbis-binary-xcframework")
             ],
             path: "AudioStreaming",
-            exclude: ["AudioStreaming.h", "Streaming/OggVorbis", "Info.plist"],
+            exclude: ["AudioStreaming.h", "Info.plist"],
             swiftSettings: []
         ),
         .testTarget(
@@ -57,8 +59,9 @@ let package = Package(
                 "AudioStreaming"
             ],
             path: "AudioStreamingTests",
-            exclude: ["Info.plist", "Streaming/output"],
+            exclude: ["Info.plist", "Streaming/output", "Codecs/generate-fixtures.py"],
             resources: [
+                .copy("Codecs/Fixtures"),
                 // Test resources for metadata stream processor tests
                 .copy("Streaming/Metadata Stream Processor/raw-audio-streams")
             ]

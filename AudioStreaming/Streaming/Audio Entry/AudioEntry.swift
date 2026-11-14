@@ -32,6 +32,8 @@ class AudioEntry {
         source.length
     }
 
+    var localFileURL: URL? { (source as? FileAudioSource)?.url }
+
     var progress: Double {
         lock.lock(); defer { lock.unlock() }
         return seekTime + (Double(framesState.played) / outputAudioFormat.sampleRate)
@@ -125,11 +127,17 @@ class AudioEntry {
 
     func progressInFrames() -> Float {
         lock.lock(); defer { lock.unlock() }
-        return (Float(seekTime) * Float(audioStreamFormat.mSampleRate)) + Float(framesState.played)
+        // Rendered frames use the player's output rate, including after a seek.
+        return (Float(seekTime) * Float(outputAudioFormat.sampleRate)) + Float(framesState.played)
     }
 
     func duration() -> Double {
         lock.lock()
+        if audioStreamState.isOpus {
+            let duration = audioStreamState.opusDuration ?? 0
+            lock.unlock()
+            return duration
+        }
         guard sampleRate > 0 else {
             lock.unlock()
             return 0
