@@ -5,19 +5,34 @@ on:
     branches: 
       - main
       - hotfix
+      - 'feat/**'
   pull_request:
     branches: 
       - '*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     name: Test Swift Package
     runs-on: macOS-latest
+    timeout-minutes: 15
     env: 
        DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
     steps:
       - uses: actions/checkout@v2
       - name: Build
         run: swift build
-      - name: Run tests
-        run: swift test --parallel
+      - name: Run unit and codec tests
+        run: swift test --parallel --skip OpusPlayerTests
+      # AVAudioEngine integration tests share the host's audio device. Keep
+      # these serial while the pure decoder/PCM pipeline tests stay parallel.
+      - name: Run Opus player integration tests
+        run: swift test --skip-build --filter OpusPlayerTests
+      - name: Check Opus decoder memory safety
+        run: swift test --sanitize=address --filter 'Opus(Decoder|Playback)Tests'

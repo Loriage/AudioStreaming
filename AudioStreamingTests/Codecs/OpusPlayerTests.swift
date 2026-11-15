@@ -37,20 +37,46 @@ final class OpusPlayerTests: XCTestCase {
     }
 
     func testTwoQueuedOpusFilesBothReachTheirEnd() async throws {
+        let url = try fixture()
+        try await assertQueuedPlayback([url, url])
+    }
+
+    func testOpusAACOpusQueueFinishesEveryTrackInOrder() async throws {
+        let opus = try fixture()
+        let aac = try XCTUnwrap(Bundle.module.url(forResource: "Fixtures/stereo-aac", withExtension: "m4a"))
+        try await assertQueuedPlayback([opus, aac, opus])
+    }
+
+    func testAACOpusAACQueueFinishesEveryTrackInOrder() async throws {
+        let opus = try fixture()
+        let aac = try XCTUnwrap(Bundle.module.url(forResource: "Fixtures/stereo-aac", withExtension: "m4a"))
+        try await assertQueuedPlayback([aac, opus, aac])
+    }
+
+    private func assertQueuedPlayback(_ urls: [URL]) async throws {
         let player = AudioPlayer()
         let observer = OpusPlayerObserver()
         player.delegate = observer
         player.volume = 0
         defer { player.stop() }
-        let url = try fixture()
-        player.play(url: url)
+        player.play(url: try XCTUnwrap(urls.first))
         try await eventually { player.progress > 0.05 }
-        player.queue(url: url)
-        try await eventually { observer.ends.count == 2 }
+        player.queue(urls: Array(urls.dropFirst()))
+        try await eventually({ observer.ends.count >= urls.count }, timeout: Double(urls.count) * 2 + 5)
         XCTAssertTrue(observer.errors.isEmpty, "\(observer.errors)")
-        XCTAssertEqual(observer.ends.count, 2)
-        for end in observer.ends {
-            XCTAssertEqual(end.duration, 2, accuracy: 0.01)
+        XCTAssertEqual(observer.starts.map(\.id), urls.map(\.absoluteString))
+        XCTAssertEqual(observer.ends.map { $0.id.id }, urls.map(\.absoluteString))
+        XCTAssertEqual(observer.starts, observer.ends.map(\.id))
+        for (index, id) in observer.starts.enumerated() {
+            XCTAssertFalse(observer.starts.prefix(index).contains(id), "Repeated URLs must remain distinct queue entries")
+        }
+        // stopReason describes the player, which keeps running at intermediate
+        // handoffs. Only the end of the entire queue must report EOF.
+        XCTAssertEqual(observer.ends.last?.reason, .eof)
+        for (end, url) in zip(observer.ends, urls) {
+            // AAC can expose a priming/padding fraction; Opus must retain the
+            // exact trimmed duration even after switching decoder paths.
+            XCTAssertEqual(end.duration, 2, accuracy: url.pathExtension == "opus" ? 0.01 : 0.05)
             XCTAssertEqual(end.progress, 2, accuracy: 0.05)
         }
     }
@@ -129,15 +155,16 @@ final class OpusPlayerTests: XCTestCase {
 }
 
 private final class OpusPlayerObserver: AudioPlayerDelegate {
-    struct End { let reason: AudioPlayerStopReason; let progress: Double; let duration: Double }
+    struct End { let id: AudioEntryId; let reason: AudioPlayerStopReason; let progress: Double; let duration: Double }
+    var starts: [AudioEntryId] = []
     var ends: [End] = []
     var errors: [AudioPlayerError] = []
-    func audioPlayerDidStartPlaying(player: AudioPlayer, with entryId: AudioEntryId) {}
+    func audioPlayerDidStartPlaying(player: AudioPlayer, with entryId: AudioEntryId) { starts.append(entryId) }
     func audioPlayerDidFinishBuffering(player: AudioPlayer, with entryId: AudioEntryId) {}
     func audioPlayerStateChanged(player: AudioPlayer, with newState: AudioPlayerState, previous: AudioPlayerState) {}
     func audioPlayerDidFinishPlaying(player: AudioPlayer, entryId: AudioEntryId, stopReason: AudioPlayerStopReason,
                                    progress: Double, duration: Double) {
-        ends.append(End(reason: stopReason, progress: progress, duration: duration))
+        ends.append(End(id: entryId, reason: stopReason, progress: progress, duration: duration))
     }
     func audioPlayerUnexpectedError(player: AudioPlayer, error: AudioPlayerError) { errors.append(error) }
     func audioPlayerDidCancel(player: AudioPlayer, queuedItems: [AudioEntryId]) {}
