@@ -221,6 +221,10 @@ open class AudioPlayer {
     }
 
     deinit {
+        // The IO thread keeps pulling from the render callback until the hardware is stopped,
+        // so stop it before the buffers it renders into are freed.
+        player.auAudioUnit.stopHardware()
+        audioEngine.stop()
         playerContext.audioPlayingEntry?.close()
         clearQueue()
         rendererContext.clean()
@@ -458,7 +462,9 @@ open class AudioPlayer {
             startPlayer(resetBuffers: false)
         }
         // Process paused seeks even when the source has finished buffering.
-        sourceQueue.async { [weak self] in self?.processSource() }
+        sourceQueue.async { [weak self] in
+            self?.processSource()
+        }
     }
 
     /// Seeks the audio to the specified time.
