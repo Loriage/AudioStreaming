@@ -17,9 +17,7 @@ void ASOpusClose(ASOpusDecoder *decoder) {
 
 int ASOpusReadStereo(ASOpusDecoder *decoder, float *pcm, int frame_capacity) {
     if (!decoder || !pcm || frame_capacity <= 0 || frame_capacity > INT_MAX / 2) return OP_EINVAL;
-    // libopusfile handles channel mapping, chained links, pre-skip, output gain
-    // and final granule trimming. Fixed stereo avoids caller buffer overruns
-    // when the channel count changes between links.
+    // Keep the output layout stable when chained links change channel count.
     return op_read_float_stereo((OggOpusFile *)decoder, pcm, frame_capacity * 2);
 }
 

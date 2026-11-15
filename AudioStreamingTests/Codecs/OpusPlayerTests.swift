@@ -70,12 +70,10 @@ final class OpusPlayerTests: XCTestCase {
         for (index, id) in observer.starts.enumerated() {
             XCTAssertFalse(observer.starts.prefix(index).contains(id), "Repeated URLs must remain distinct queue entries")
         }
-        // stopReason describes the player, which keeps running at intermediate
-        // handoffs. Only the end of the entire queue must report EOF.
+        // EOF stops the player only after the final track.
         XCTAssertEqual(observer.ends.last?.reason, .eof)
         for (end, url) in zip(observer.ends, urls) {
-            // AAC can expose a priming/padding fraction; Opus must retain the
-            // exact trimmed duration even after switching decoder paths.
+            // Allow AAC priming/padding; Opus duration is trimmed exactly.
             XCTAssertEqual(end.duration, 2, accuracy: url.pathExtension == "opus" ? 0.01 : 0.05)
             XCTAssertEqual(end.progress, 2, accuracy: 0.05)
         }

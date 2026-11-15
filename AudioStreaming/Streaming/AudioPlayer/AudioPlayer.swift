@@ -95,13 +95,8 @@ open class AudioPlayer {
         return entry.framesPlayed
     }
     
-    /// Indicates whether seeking is supported for the currently playing audio
-    ///
-    /// Returns `false` if:
-    /// - The audio format doesn't support seeking (e.g., Ogg Vorbis streams)
-    /// - The stream has no valid duration (e.g., live radio streams)
-    ///
-    /// Use this property to enable/disable seek controls in your UI
+    /// Whether the current entry supports seeking. Finite Opus streams can
+    /// support seeking before their exact duration is known.
     public var isSeekable: Bool {
         guard playerContext.internalState != .pendingNext else { return false }
         
@@ -115,10 +110,8 @@ open class AudioPlayer {
         let formatReady = entry.audioStreamState.processedDataFormat
         entry.lock.unlock()
         if opus { return formatReady && (entry.localFileURL != nil || entry.length > 0) }
-        // Existing Vorbis streaming does not support seeking.
         if entry.audioFileHint == kAudioFileOggType { return false }
         
-        // Check if stream has a valid duration (live streams don't)
         let entryDuration = entry.duration()
         return entryDuration > 0
     }
@@ -464,8 +457,7 @@ open class AudioPlayer {
             }
             startPlayer(resetBuffers: false)
         }
-        // A seek requested while paused must run even when the source is fully
-        // buffered and will never deliver another data callback (upstream #152).
+        // Process paused seeks even when the source has finished buffering.
         sourceQueue.async { [weak self] in self?.processSource() }
     }
 

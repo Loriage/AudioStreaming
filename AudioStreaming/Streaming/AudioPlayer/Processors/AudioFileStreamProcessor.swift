@@ -36,7 +36,6 @@ final class AudioFileStreamProcessor {
     private let rendererContext: AudioRendererContext
     private let outputAudioFormat: AudioStreamBasicDescription
     
-    // Add Ogg Vorbis processor
     private lazy var oggVorbisProcessor = OggVorbisStreamProcessor(
         playerContext: playerContext,
         rendererContext: rendererContext,
@@ -70,7 +69,6 @@ final class AudioFileStreamProcessor {
         self.rendererContext = rendererContext
         self.outputAudioFormat = outputAudioFormat
         
-        // Set up Ogg Vorbis processor callback
         oggVorbisProcessor.processorCallback = { [weak self] effect in
             self?.fileStreamCallback?(effect)
         }
@@ -85,7 +83,6 @@ final class AudioFileStreamProcessor {
     func openFileStream(with fileHint: AudioFileTypeID) -> OSStatus {
         awaitingContainer = true
         initialBytes = Data()
-        // Ogg's MIME type identifies a container, not its codec.
         if fileHint == kAudioFileOggType {
             isProcessingOgg = true
             oggCodec = nil

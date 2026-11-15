@@ -1,8 +1,6 @@
 import AVFoundation
 
-/// Feeds the existing renderer from real Opus PCM. Only the codec's blocking
-/// byte reads run elsewhere; conversion, queue accounting and player callbacks
-/// retain AudioStreaming's source-queue ownership.
+/// Converts Opus PCM and fills the renderer on the player's source queue.
 final class OpusStreamProcessor {
     var processorCallback: ((FileStreamProcessorEffect) -> Void)?
 
@@ -23,8 +21,7 @@ final class OpusStreamProcessor {
         outputFormat = AVAudioFormat(streamDescription: &asbd)!
         decoder = OpusDecoder(fileURL: playerContext.audioReadingEntry?.localFileURL)
         converter = AVAudioConverter(from: inputFormat, to: outputFormat)
-        // Identification precedes decoder readiness: truncated Opus headers must
-        // still follow the Opus error path when the source reaches EOF.
+        // Mark the codec before opening completes so truncated headers report an error.
         if let entry = playerContext.audioReadingEntry {
             entry.lock.lock()
             entry.audioStreamState.isOpus = true
@@ -70,8 +67,7 @@ final class OpusStreamProcessor {
         rendererContext.resetBuffers()
         rendererContext.waitingForDataAfterSeekFrameCount.write { $0 = 0 }
         playerContext.setInternalState(to: .waitingForDataAfterSeek)
-        // HTTP inputs are reopened with the original headers by their source.
-        // Never guess a compressed byte offset from a nominal bitrate.
+        // Reopen HTTP with its original headers; the decoder discards PCM up to target.
         entry.seek(at: 0)
     }
 

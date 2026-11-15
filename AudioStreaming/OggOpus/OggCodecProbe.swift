@@ -1,7 +1,5 @@
 import Foundation
 
-/// Identification packets live on the first Ogg page. MIME types identify only
-/// the container; this probe makes no assumption about URL extensions or rate.
 enum OggCodecProbe {
     enum Result { case needsData, opus, vorbis, unsupported }
 
@@ -20,7 +18,6 @@ enum OggCodecProbe {
             packetSize += Int(size)
             if size < 255 { complete = true; break }
         }
-        // Both supported codecs require their identification packet on the BOS page.
         guard complete, packetSize >= 8 else { return .unsupported }
         guard bytes.count >= body + packetSize else { return .needsData }
         let packet = bytes[body..<(body + packetSize)]

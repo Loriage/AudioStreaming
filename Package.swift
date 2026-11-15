@@ -59,7 +59,7 @@ let package = Package(
                 "AudioStreaming"
             ],
             path: "AudioStreamingTests",
-            exclude: ["Info.plist", "Streaming/output", "Codecs/generate-fixtures.py"],
+            exclude: ["Info.plist", "Codecs/generate-fixtures.py"],
             resources: [
                 .copy("Codecs/Fixtures"),
                 // Test resources for metadata stream processor tests

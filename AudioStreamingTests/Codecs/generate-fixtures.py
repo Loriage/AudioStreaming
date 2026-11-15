@@ -15,7 +15,6 @@ for name, duration, channels, bitrate, tags in (
         "-c:a", "libopus", "-b:a", bitrate, *tags, str(output / f"{name}.opus")
     ], check=True)
 
-# Native CoreAudio reference for queue transitions to/from the Opus decoder.
 subprocess.run([
     "ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
     "sine=frequency=660:sample_rate=44100:duration=2", "-ac", "2",

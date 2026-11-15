@@ -1,9 +1,7 @@
 import AudioCodecs
 import Foundation
 
-/// A bounded push/pull interface around libopusfile's blocking input contract.
-/// The codec alone runs on a worker. All player and renderer state stays on the
-/// existing source queue. The worker never invents PCM for starvation or errors.
+/// Bounded input and PCM handoff for libopusfile's blocking read callbacks.
 final class OpusDecoder {
     enum Output {
         case format(totalFrames: Int64?)
@@ -15,8 +13,6 @@ final class OpusDecoder {
 
     private let state: State
 
-    /// A file input supports sample-accurate seeking through libopusfile.
-    /// A streamed input restarts at byte zero and discards PCM up to startFrame.
     init(fileURL: URL? = nil, startFrame: Int64 = 0) {
         let state = State(fileURL: fileURL, startFrame: max(0, startFrame))
         self.state = state
@@ -27,8 +23,7 @@ final class OpusDecoder {
 
     deinit { state.cancel() }
 
-    /// Feed at most 64 KiB, after next() returned needsData. File inputs ignore
-    /// the source's duplicate bytes and read the actual file with seek support.
+    /// Feed at most 64 KiB after next() returns needsData. File inputs ignore this.
     func append(_ data: Data) { state.append(data) }
     func finish() { state.finish() }
     func cancel() { state.cancel() }

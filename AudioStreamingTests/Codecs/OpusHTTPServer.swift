@@ -1,8 +1,6 @@
 import Foundation
 import Network
 
-/// Loopback transport used by the real RemoteAudioSource, with authentication,
-/// byte-range probes and deliberately fragmented HTTP bodies.
 final class OpusHTTPServer {
     private let listener: NWListener
     private let queue = DispatchQueue(label: "opus.http.fixture")

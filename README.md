@@ -10,46 +10,24 @@ Under the hood `AudioStreaming` uses `AVAudioEngine` and `CoreAudio` for playbac
 - AIFF, AIFC, FLAC, WAVE, CAF, NeXT, ADTS, MPEG Audio Layer 3, AAC audio formats
 - M4A (optimized and non-optimized) from v1.2.0
 - **Ogg Vorbis** (both local and remote files) ✨
-- **Ogg Opus** (local files and HTTP streams) in the Loriage fork
+- **Ogg Opus** (local files and HTTP streams)
 
-#### Ogg Opus in this fork
+#### Ogg Opus
 
-The first Ogg identification packet selects Opus or Vorbis. An `.opus` extension,
-`audio/opus`, or `audio/ogg` is accepted; Ogg bytes also override an incorrect or
-missing file hint. The existing Vorbis decoder remains separate.
+The codec is detected from the Ogg headers, including when the MIME type or
+extension is missing or incorrect. libopusfile decodes to stereo PCM at 48 kHz,
+which is converted to the player's output format.
 
-Opus uses libopusfile through a small C bridge. A bounded decoder worker waits
-for actual input, while conversion and renderer accounting stay on the player's
-source queue. Network starvation, decoder errors and EOF are distinct. Only
-real decoded frames advance the track. libopusfile handles pre-skip, final
-granule trimming, header gain and channel mapping; its stereo output is 48 kHz,
-then converted to the player's existing output format. Chained mono/stereo
-streams use the same output buffer contract.
+Local files have an exact duration and sample-accurate seeking. HTTP duration
+is unknown until decoding finishes. Seeking a finite HTTP stream reopens the
+authenticated source and decodes up to the target, adding transfer and latency.
+Unknown-length HTTP streams do not advertise seeking.
 
-Local files have an exact duration and sample-accurate seeking. HTTP streams
-report an unknown duration until the stream is fully decoded; callers may use
-their catalogue metadata in the meantime. Seeking a finite HTTP stream reopens
-the original source with its authentication and decodes/discards up to the exact
-target. This trades extra transfer and latency for correctness without guessing
-byte offsets from a bitrate. Unknown-length/live HTTP streams do not advertise
-seeking. Vorbis seeking remains unchanged.
-
-Regression coverage includes the player pipeline, actual local/HTTP playback,
-chunked transfer, authenticated seeks, pause/resume, queued tracks (including
-AAC → Opus → AAC and Opus → AAC → Opus transitions), recovery
-after a malformed file, byte-fragmented input, small files and large comments.
-Synthetic fixtures can be regenerated with
-`rtk proxy python3 AudioStreamingTests/Codecs/generate-fixtures.py`.
-Run `rtk proxy swift test` and
-`rtk proxy swift test --sanitize=address --filter 'Opus(Decoder|Playback)Tests'`.
+Run `swift test` and
+`swift test --sanitize=address --filter 'Opus(Decoder|Playback)Tests'`.
+Tests use committed synthetic fixtures; regenerate them with
+`python3 AudioStreamingTests/Codecs/generate-fixtures.py` (requires FFmpeg).
 Additional codec notices are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
-
-The fork's CI runs on `main`, `hotfix`, `feat/**` pushes and pull requests,
-and supports manual dispatch.
-Unit/codec tests run in parallel, while `OpusPlayerTests` run serially because
-they use the host audio device. A separate Address Sanitizer pass covers the
-Opus decoder and PCM pipeline. All audio fixtures are committed synthetic tones;
-CI needs neither a music server nor FFmpeg to run the tests.
 
 #### Known limitations
 

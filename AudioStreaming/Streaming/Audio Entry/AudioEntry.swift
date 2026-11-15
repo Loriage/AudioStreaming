@@ -127,7 +127,6 @@ class AudioEntry {
 
     func progressInFrames() -> Float {
         lock.lock(); defer { lock.unlock() }
-        // Rendered frames use the player's output rate, including after a seek.
         return (Float(seekTime) * Float(outputAudioFormat.sampleRate)) + Float(framesState.played)
     }
 
