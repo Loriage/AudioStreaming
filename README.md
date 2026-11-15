@@ -44,7 +44,8 @@ Run `rtk proxy swift test` and
 `rtk proxy swift test --sanitize=address --filter 'Opus(Decoder|Playback)Tests'`.
 Additional codec notices are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
 
-The fork's CI runs on `main`, `hotfix`, `feat/**` pushes and pull requests.
+The fork's CI runs on `main`, `hotfix`, `feat/**` pushes and pull requests,
+and supports manual dispatch.
 Unit/codec tests run in parallel, while `OpusPlayerTests` run serially because
 they use the host audio device. A separate Address Sanitizer pass covers the
 Opus decoder and PCM pipeline. All audio fixtures are committed synthetic tones;
