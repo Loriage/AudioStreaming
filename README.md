@@ -11,6 +11,8 @@ Under the hood `AudioStreaming` uses `AVAudioEngine` and `CoreAudio` for playbac
 - M4A (optimized and non-optimized) from v1.2.0
 - **Ogg Vorbis** (both local and remote files) ✨
 - **Ogg Opus** (local files and HTTP streams)
+- **Gapless playback** of queued MP3 (LAME encoded), AAC and ALAC files, see [Gapless playback](#gapless-playback) from v1.4.6
+- **AirPlay 2 and CarPlay** enhanced buffering, opt-in, see [AirPlay 2 and CarPlay](#airplay-2-and-carplay-renderer-output) from v1.5.0
 
 #### Ogg Opus
 
@@ -73,6 +75,23 @@ player.queue(urls: [
     URL(fileURLWithPath: "your-local-path/to/audio-file-2.mp3")!
 ])
 ```
+
+### Gapless playback
+Queued files play back to back without a gap: the player drops the silence encoders add at the start (encoder delay) and end (padding) of each file.
+
+This works out of the box for files that say how much to drop:
+- MP3 encoded with LAME, or with ffmpeg's `libmp3lame`, which write the LAME/Xing header
+- AAC and HE-AAC in M4A/MP4, from Apple's encoder or ffmpeg
+- ALAC
+
+MP3 files without a LAME header and AAC in ADTS (`.aac`) don't say how much to drop. Servers that transcode on the fly, such as Navidrome or Subsonic, often stream these. You can opt in to trimming them with the usual encoder delay (LAME's for MP3, ffmpeg's for AAC):
+```swift
+let configuration = AudioPlayerConfiguration(assumeEncoderDelay: true)
+let player = AudioPlayer(configuration: configuration)
+```
+Files from other encoders can then lose a few milliseconds at their start, which is why it's off by default.
+
+Seeking in an M4A or ALAC file resumes on the requested frame. MP3 and ADTS files only have estimated seek positions, so after a seek the end of the file is still trimmed but the position is approximate.
 
 ### Loop mode
 ```swift
@@ -208,6 +227,30 @@ The callback in which you observe a filter will be run on a thread other than th
 Under the hood the concrete class for frame filters, `FrameFilterProcessor` installs a tap on the `mainMixerNode` of  `AVAudioEngine` in which all the added filter will be called from.
 
 **Note** since the `mainMixerNode` is publicly exposed extra care should be taken to not install a tap directly and also use frame filters, this result in an exception because only one tap can be installed on an output node, as per Apple's documentation.
+
+### AirPlay 2 and CarPlay (renderer output)
+
+By default `AudioPlayer` plays through an audio unit (`.remoteIO`). This starts quickly and suits live radio, but AirPlay 2 speakers and CarPlay only get basic AirPlay from it.
+
+Set `outputMode` to `.renderer` to play through an `AVSampleBufferAudioRenderer` instead. This gives AirPlay 2 enhanced buffering, multi-room playback and CarPlay enhanced buffering.
+
+```swift
+let configuration = AudioPlayerConfiguration(outputMode: .renderer)
+let player = AudioPlayer(configuration: configuration)
+```
+
+Set up the audio session for long-form audio, as AirPlay 2 requires:
+
+```swift
+try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, policy: .longFormAudio)
+```
+
+With the renderer output:
+- Events follow what is heard, not what is rendered: item changes, progress, metadata and the end of the queue are reported when they play on the speaker.
+- On AirPlay, audio is rendered far ahead. Changes to attached nodes (e.g. an equaliser) are heard after what was already rendered. Frame filters still receive the audio as it is heard.
+- On AirPlay, the speaker owns the volume: `volume` and `muted` don't apply there, so use the system volume (e.g. `MPVolumeView`).
+- Starting playback on AirPlay takes longer, as the speaker buffers first.
+- If the audio services are reset (`AVAudioSession.mediaServicesWereResetNotification`), the player continues from where it was. Your app only needs to set up its audio session again and activate it. If you'd rather stop, call `stop()` from your reset handler. If the renderer fails and can't recover, the player stops in `.error` and reports `AudioSystemError.playerStartError`.
 
 # Installation
 

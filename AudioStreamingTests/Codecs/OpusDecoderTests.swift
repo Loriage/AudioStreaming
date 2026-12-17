@@ -10,7 +10,7 @@ final class OpusDecoderTests: XCTestCase {
     }
 
     private func fixture(_ name: String) throws -> URL {
-        try XCTUnwrap(Bundle.module.url(forResource: "Fixtures/\(name)", withExtension: "opus"))
+        try XCTUnwrap(Bundle.module.url(forResource: "OpusFixtures/\(name)", withExtension: "opus"))
     }
 
     private func drain(_ decoder: OpusDecoder, result: inout Result) {

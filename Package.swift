@@ -15,19 +15,32 @@ let package = Package(
             targets: ["AudioCodecs", "AudioStreaming"]
         ),
     ],
-    dependencies: [
-        .package(url: "https://github.com/sbooth/ogg-binary-xcframework", exact: "0.1.2"),
-        .package(url: "https://github.com/sbooth/vorbis-binary-xcframework", exact: "0.1.2"),
-        .package(url: "https://github.com/sbooth/opus-binary-xcframework", exact: "0.3.0")
-    ],
     targets: [
+        // Built by https://github.com/dimitris-c/AudioXCFrameworks, a fork of sbooth/AudioXCFrameworks
+        .binaryTarget(
+            name: "ogg",
+            url: "https://github.com/dimitris-c/AudioXCFrameworks/releases/download/1.0.0/ogg.xcframework.zip",
+            checksum: "73417f0fe69cbf3034ddb0ce0da5afc56a28c92e5da14be8f3b901eb0b62aaad"
+        ),
+        .binaryTarget(
+            name: "vorbis",
+            url: "https://github.com/dimitris-c/AudioXCFrameworks/releases/download/1.0.0/vorbis.xcframework.zip",
+            checksum: "4efebfe71f8fbe5c4eee9fc3e032e15178814b76cb58eac17f67f0535dc2173b"
+        ),
+
+        .binaryTarget(
+            name: "opus",
+            url: "https://github.com/sbooth/opus-binary-xcframework/releases/download/0.3.0/opus.xcframework.zip",
+            checksum: "bae1b26f2e0e3e45c9fe001b73302d7cc9cb0f8a8db8f75956c87e2bb062a73e"
+        ),
+
         // C target for audio codec bridges
         .target(
             name: "AudioCodecs",
             dependencies: [
-                .product(name: "ogg", package: "ogg-binary-xcframework"),
-                .product(name: "vorbis", package: "vorbis-binary-xcframework"),
-                .product(name: "opus", package: "opus-binary-xcframework")
+                "ogg",
+                "vorbis",
+                "opus"
             ],
             path: "AudioCodecs",
             publicHeadersPath: "include",
@@ -46,8 +59,8 @@ let package = Package(
             name: "AudioStreaming",
             dependencies: [
                 "AudioCodecs",
-                .product(name: "ogg", package: "ogg-binary-xcframework"),
-                .product(name: "vorbis", package: "vorbis-binary-xcframework")
+                "ogg",
+                "vorbis"
             ],
             path: "AudioStreaming",
             exclude: ["AudioStreaming.h", "Info.plist"],
@@ -61,11 +74,14 @@ let package = Package(
             path: "AudioStreamingTests",
             exclude: ["Info.plist", "Codecs/generate-fixtures.py"],
             resources: [
-                .copy("Codecs/Fixtures"),
+                .copy("Codecs/OpusFixtures"),
                 // MP4 fixture for the FileAudioSource playback test
                 .copy("Streaming/Audio Source/faststart-free-before-moov.m4a"),
                 // Test resources for metadata stream processor tests
-                .copy("Streaming/Metadata Stream Processor/raw-audio-streams")
+                .copy("Streaming/Metadata Stream Processor/raw-audio-streams"),
+                // Gapless fixtures, see make-fixtures.sh there
+                .copy("Streaming/Gapless/fixtures"),
+                .copy("Streaming/Mp4 Trailing Data/trailing-zero-padding.m4a")
             ]
         )
     ]

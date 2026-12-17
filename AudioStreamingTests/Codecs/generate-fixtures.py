@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess
 
-output = Path(__file__).parent / "Fixtures"
+output = Path(__file__).parent / "OpusFixtures"
 output.mkdir(exist_ok=True)
 for name, duration, channels, bitrate, tags in (
     ("stereo", "2", "2", "128k", []),

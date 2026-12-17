@@ -125,11 +125,6 @@ class AudioEntry {
         return (Double(audioStreamFormat.mBytesPerFrame) * audioStreamFormat.mSampleRate) * 8
     }
 
-    func progressInFrames() -> Float {
-        lock.lock(); defer { lock.unlock() }
-        return (Float(seekTime) * Float(outputAudioFormat.sampleRate)) + Float(framesState.played)
-    }
-
     func duration() -> Double {
         lock.lock()
         if audioStreamState.isOpus {
@@ -140,6 +135,12 @@ class AudioEntry {
         guard sampleRate > 0 else {
             lock.unlock()
             return 0
+        }
+
+        if let validFrames = audioStreamState.gaplessInfo?.validFrames, audioStreamFormat.mSampleRate > 0 {
+            let duration = Double(validFrames) / audioStreamFormat.mSampleRate
+            lock.unlock()
+            return duration
         }
 
         if let audioDataPacketOffset = audioStreamState.dataPacketOffset {

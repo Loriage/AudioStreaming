@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 final class OpusPlayerTests: XCTestCase {
     private func fixture() throws -> URL {
-        try XCTUnwrap(Bundle.module.url(forResource: "Fixtures/stereo", withExtension: "opus"))
+        try XCTUnwrap(Bundle.module.url(forResource: "OpusFixtures/stereo", withExtension: "opus"))
     }
 
     private func eventually(_ condition: () -> Bool, timeout: TimeInterval = 8) async throws {
@@ -43,13 +43,13 @@ final class OpusPlayerTests: XCTestCase {
 
     func testOpusAACOpusQueueFinishesEveryTrackInOrder() async throws {
         let opus = try fixture()
-        let aac = try XCTUnwrap(Bundle.module.url(forResource: "Fixtures/stereo-aac", withExtension: "m4a"))
+        let aac = try XCTUnwrap(Bundle.module.url(forResource: "OpusFixtures/stereo-aac", withExtension: "m4a"))
         try await assertQueuedPlayback([opus, aac, opus])
     }
 
     func testAACOpusAACQueueFinishesEveryTrackInOrder() async throws {
         let opus = try fixture()
-        let aac = try XCTUnwrap(Bundle.module.url(forResource: "Fixtures/stereo-aac", withExtension: "m4a"))
+        let aac = try XCTUnwrap(Bundle.module.url(forResource: "OpusFixtures/stereo-aac", withExtension: "m4a"))
         try await assertQueuedPlayback([aac, opus, aac])
     }
 
